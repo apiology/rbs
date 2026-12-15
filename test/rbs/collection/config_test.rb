@@ -348,6 +348,71 @@ class RBS::Collection::ConfigTest < Test::Unit::TestCase
     end
   end
 
+  def test_generate_lock_from_stdlib__gemfile_lock_dependencies
+    mktmpdir do |tmpdir|
+      config_path = tmpdir / 'rbs_collection.yaml'
+      config_path.write <<~YAML
+        sources: []
+        path: /path/to/somewhere
+      YAML
+      gemfile_path = tmpdir / 'Gemfile'
+      gemfile_path.write <<~GEMFILE
+        source "https://rubygems.org"
+
+        gem "rdoc"
+      GEMFILE
+
+      gemfile_lock_path = tmpdir / 'Gemfile.lock'
+      gemfile_lock_path.write <<~GEMFILE_LOCK
+        GEM
+          remote: https://rubygems.org/
+          specs:
+            psych (5.2.0)
+            rdoc (6.14.0)
+              psych (>= 4.0.0)
+
+        PLATFORMS
+          x86_64-linux
+
+        DEPENDENCIES
+          rdoc
+
+        BUNDLED WITH
+           2.2.0
+      GEMFILE_LOCK
+
+      expected = <<~YAML
+        path: "/path/to/somewhere"
+        gemfile_lock_path: 'Gemfile.lock'
+        gems:
+          - name: dbm
+            version: "0"
+            source:
+              type: stdlib
+          - name: pstore
+            version: "0"
+            source:
+              type: stdlib
+          - name: psych
+            version: "0"
+            source:
+              type: stdlib
+          - name: rdoc
+            version: "0"
+            source:
+              type: stdlib
+      YAML
+
+      # `rbs collection update` ignores the existing lockfile, and `rbs collection install` reads it.
+      # Both must pick up the Gemfile.lock dependencies of a gem whose RBS is in stdlib.
+      [false, true].each do |with_lockfile|
+        definition = Bundler::Definition.build(gemfile_path, gemfile_lock_path, false)
+        _config, lockfile = RBS::Collection::Config.generate_lockfile(config_path: config_path, definition: definition, with_lockfile: with_lockfile)
+        assert_config expected, YAML.dump(lockfile.to_lockfile)
+      end
+    end
+  end
+
   def test_generate_lock_from_rubygems
     omit unless has_gem?("rbs-amber")
 

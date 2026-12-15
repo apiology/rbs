@@ -153,10 +153,7 @@ module RBS
 
               if source.is_a?(Sources::Stdlib)
                 assign_stdlib(name: name)
-                return
-              end
-
-              if source
+              elsif source
                 installed_version = version
                 best_version = find_best_version(version: installed_version, versions: source.versions(name))
 
